@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raytracer design workbook</title>
+<meta name="claude:search" content="An interactive workbook for designing a small C++ raytracer. A live side view traces one pixel's ray to a sphere and a light, then design questions with optional hints and answer boxes cover each step, followed by a build checklist. Answers save automatically. Sky blue, yellow and red, after early raytraced pictures. Also: ray tracing planner, renderer design worksheet.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#0c1a2b,#eef5fc);--sky:light-dark(#79bdf0,#16395c);--soft:light-dark(#e4f2fd,#122840);--line:light-dark(#0c1a2b,#8fb4d6);--yel:#ffd028;--red:light-dark(#d42f17,#ff6a50);--tile:light-dark(#fff,#2b5a87);--tile2:light-dark(#2566a0,#0d2238);--field:light-dark(#fff,#0b1726)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1160px;margin:auto}
+.sky{background:var(--sky)}.soft{background:var(--soft)}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:800;margin:0 0 10px}
+h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;font-weight:800;margin:0 0 8px}
+h3{font-size:18px;line-height:1.35;margin:0 0 8px}p{margin:0 0 12px;max-width:68ch}
+#view{display:block;width:100%;height:clamp(290px,40vw,430px);margin-top:12px}
+#view text{font:600 14px Archivo,sans-serif;fill:var(--ink)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0}
+button{font:600 16px/1.2 Archivo,sans-serif;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true],.go{background:var(--yel);color:#0c1a2b}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#say{font-size:17px;min-height:3.2em}
+.ctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}
+.ctl label{font-weight:600}input[type=range]{width:100%;height:44px;accent-color:var(--red);display:block}
+.stage{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:20px 48px}
+dl{margin:14px 0 0}dt{font-weight:600}dd{margin:0 0 10px}
+.q+.q{margin-top:28px}
+textarea{width:100%;min-height:84px;padding:10px 12px;font:16px/1.5 Archivo,sans-serif;color:var(--ink);background:var(--field);border:2px solid var(--line);border-radius:6px;resize:vertical;display:block}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+ol{list-style:none;margin:20px 0 0;padding:0;border-top:2px solid var(--line)}
+li label{display:grid;grid-template-columns:28px minmax(0,4fr) minmax(0,7fr);gap:4px 16px;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
+li input{width:22px;height:22px;margin:2px 0;accent-color:var(--red)}li b{font-weight:600}li input:checked~b{text-decoration:line-through}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+#out{margin-top:16px;min-height:220px}
+#sync{position:fixed;right:12px;bottom:12px;margin:0;padding:6px 12px;border:2px solid var(--line);border-radius:6px;background:var(--bg);font-weight:600;font-size:14px;max-width:calc(100vw - 24px)}
+@media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}li label{grid-template-columns:28px minmax(0,1fr)}li span{grid-column:2}}
+</style></head><body>
+<header class="band sky"><div class="in">
+<h1>Follow one pixel through your renderer</h1>
+<p>The whole program repeats these four steps for every pixel. Choose a step to see what it adds.</p>
+<div class="steps" id="steps"></div>
+<p id="say" aria-live="polite"></p>
+<div class="ctl"><label for="px">Pixel<input type="range" id="px" min="0" max="11" value="8"></label><label for="lx">Light position<input type="range" id="lx" min="5" max="95" value="42"></label></div>
+<svg id="view" role="img" aria-label="Side view of a camera, a column of pixels, two spheres, a floor and a light, with the chosen pixel's ray drawn through the scene"></svg>
+</div></header>
+<main id="stages"></main>
+<section class="band"><div class="in">
+<h2>Build it in this order</h2>
+<p>Every step ends with something you can see or check. Tick them off as you go.</p>
+<ol id="miles"></ol></div></section>
+<section class="band sky"><div class="in">
+<h2>Take your design with you</h2>
+<p><span id="count"></span> They save with this workbook as you type. Copy them into your repo's design notes when you like them.</p>
+<div class="row"><button class="go" id="copy">Copy my design as Markdown</button><span id="msg" role="status"></span></div>
+<textarea id="out" readonly aria-label="Your design as Markdown"></textarea>
+</div></section>
+<p id="sync" role="status">Connecting…</p>
+<script>
+{
+const $=i=>document.getElementById(i),KEY='rt-workbook-1';
+let S={};try{S=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+S.dirty=S.dirty||{};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const stages=[
+{t:'Start with the picture',d:'Decide what "finished" looks like before thinking about code. A small target is easier to start.',io:[],q:[
+['goal','What is in your first finished picture?','Try one sentence naming the objects, the light and the view. "One red ball on a grey floor, lit from the upper left" is plenty.'],
+['skip','What are you leaving out for now?','Candidates: triangles, glass, textures, soft shadows, scene files, speed. Writing them down here means you haven\'t forgotten them, only postponed them.']]},
+{t:'Pixel',d:'Visit every position in the image and record a color for it.',io:[['Takes in','Image width and height'],['Gives back','A saved image file']],q:[
+['image','Where do colors live before they are saved?','You could write each pixel straight to the file, or keep them all in memory and save at the end. Which one still works if pixels finish out of order, as they might with several threads?'],
+['color','How will you store a color?','Compare whole numbers from 0 to 255 with decimals from 0 to 1. What happens in each when two lights add up on one spot, or when you halve a dark color?']]},
+{t:'Ray',d:'Turn a pixel position into a line that starts at the camera and passes through that pixel.',io:[['Takes in','A pixel position and the camera'],['Gives back','A ray']],q:[
+['ray','What does a ray need to remember?','How would you describe the line to someone over the phone? Then ask: given a distance along it, can you work out the point?'],
+['camera','Which camera settings do you need first?','A camera fixed in place needs very few. Think about what changes if the image is wider than it is tall, and what "zooming in" does to the rays.']]},
+{t:'Closest hit',d:'Test the ray against the objects and keep the nearest hit in front of the camera.',io:[['Takes in','A ray and the scene'],['Gives back','The nearest hit, or a miss']],q:[
+['hit','What should a hit report?','Work backward: list everything the color step will want to know about that spot on the surface.'],
+['miss','How does your code say "nothing was hit"?','Common C++ choices are returning a bool and filling in a reference, returning std::optional, or using a special distance. Which makes it hardest to use a miss by accident?'],
+['objects','How will spheres and triangles share one scene?','Three options: a separate std::vector for each type, a base class with a virtual hit function, or std::variant. What would you have to change in each to add a third shape? Starting with spheres only is a fair answer.']]},
+{t:'Color',d:'Decide how bright the hit point is, using the surface, the light and anything in between.',io:[['Takes in','A hit, the lights and the scene'],['Gives back','A color']],q:[
+['shade','What makes a surface brighter or darker?','Move the light in the picture above and watch the angle between the two lines leaving the hit point. Which vector operation measures how closely two directions agree?'],
+['shadow','Why does the color step need the whole scene?','Standing at the hit point, what would you check to know whether the light is visible? You may already have a function that does it.'],
+['bounce','What stops a reflection from bouncing forever?','Picture two mirrors facing each other. What could you count, and what color would you return when you give up?']]}];
+$('stages').innerHTML=stages.map((s,i)=>`<section class="band ${i%2?'soft':''}"><div class="in stage"><div><h2>${s.t}</h2><p>${s.d}</p>${s.io.length?`<dl>${s.io.map(x=>`<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('')}</dl>`:''}</div><div>${s.q.map(q=>`<div class="q"><h3><label for="q-${q[0]}">${q[1]}</label></h3><textarea id="q-${q[0]}" placeholder="A rough answer is fine"></textarea><details><summary>Show a hint</summary><p>${q[2]}</p></details></div>`).join('')}</div></div></section>`).join('');
+const miles=[['Gradient','Red grows left to right, green grows top to bottom.'],['Vector math','No picture. A few small checks pass, such as a normalized vector having length 1.'],['One flat sphere','A solid circle, still round when the image is not square.'],['Many spheres','The nearer sphere covers the farther one, whatever order you add them.'],['Light and shadow','Spheres look round, and one casts a shadow on another.'],['Mirrors, then glass','One sphere shows its neighbor on its surface.'],['Triangles and the teapot','One triangle first, then a recognizable teapot.'],['Speed','The same teapot picture, in less time. Measure before and after.']];
+$('miles').innerHTML=miles.map((m,i)=>`<li><label for="m-${i}"><input type="checkbox" id="m-${i}"><b>${m[0]}</b><span>${m[1]}</span></label></li>`).join('');
+const all=stages.flatMap(s=>s.q);
+const report=()=>{
+ const n=all.filter(q=>(S['q-'+q[0]]||'').trim()).length;
+ $('count').textContent=`You've answered ${n} of ${all.length} questions.`;
+ $('out').value='# Renderer design\n\n'+stages.map(s=>`## ${s.t}\n\n`+s.q.map(q=>`**${q[1]}**\n\n${(S['q-'+q[0]]||'').trim()||'_Not decided yet_'}\n`).join('\n')).join('\n')+'\n## Build order\n\n'+miles.map((m,i)=>`- [${S['m-'+i]?'x':' '}] ${m[0]}: ${m[1]}`).join('\n')+'\n';
+};
+// Saving: one document per answer in the artifact's database. localStorage holds a copy plus
+// the ids not yet stored ("dirty"), so typing is never lost while the database is out of reach.
+const ids=[...all.map(q=>'q-'+q[0]),...miles.map((m,i)=>'m-'+i)],remote={},busy={},timer={};
+let col=null,ready=false,stopped=false;
+const say=t=>{if($('sync').textContent!==t)$('sync').textContent=t};
+const note=()=>{if(stopped)say('Saved in this browser only');else if(ready)say(Object.keys(S.dirty).length?'Saving…':'All answers saved')};
+function show(id){
+ const e=$(id);if(!(id in remote)||S.dirty[id]||busy[id]||(e.type==='textarea'&&document.activeElement===e))return;
+ S[id]=remote[id];if(e.type==='checkbox')e.checked=!!S[id];else if(e.value!==S[id])e.value=S[id];
+}
+function edit(id,v){S[id]=v;S.dirty[id]=1;save();report();note();queue(id,800)}
+function queue(id,ms){clearTimeout(timer[id]);if(ready&&!stopped)timer[id]=setTimeout(()=>push(id),ms)}
+async function push(id){
+ if(busy[id]||!S.dirty[id]||!ready||stopped)return;
+ clearTimeout(timer[id]);busy[id]=true;const v=S[id];let again=0;
+ try{await col.doc(id).set({v});remote[id]=v;if(S[id]===v)delete S.dirty[id];else again=300;save();note()}
+ catch(e){if(['unavailable','resource_exhausted'].includes(e?.code)){again=10000;say('Not saved yet, retrying…')}else{stopped=true;note()}}
+ busy[id]=false;if(again)queue(id,again);
+}
+async function connect(){
+ const slow=setTimeout(()=>say('Saved in this browser for now'),10000);
+ const off=()=>{clearTimeout(slow);stopped=true;note()};
+ let db=null;try{db=await window.claude?.use('db')}catch{}
+ if(!db)return off();
+ col=db.collection('answers');
+ col.onSnapshot(snap=>{
+  for(const d of snap.docs){const v=d.data()?.v;if(ids.includes(d.id)&&typeof v===(d.id[0]==='q'?'string':'boolean'))remote[d.id]=v}
+  ids.forEach(show);
+  if(!snap.metadata.fromCache&&!ready){
+   ready=true;clearTimeout(slow);
+   for(const id of ids){if(S[id]&&!(id in remote))S.dirty[id]=1;if(S.dirty[id])queue(id,0)}
+  }
+  save();report();note();
+ },off);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)Object.keys(S.dirty).forEach(push)});
+for(const q of all){const e=$('q-'+q[0]);e.value=S[e.id]||'';e.addEventListener('input',()=>edit(e.id,e.value));e.addEventListener('blur',()=>show(e.id))}
+miles.forEach((m,i)=>{const e=$('m-'+i);e.checked=!!S[e.id];e.addEventListener('change',()=>edit(e.id,e.checked))});
+report();connect();
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('out').value);$('msg').textContent='Copied'}catch{$('out').focus();$('out').select();$('msg').textContent='Copy was blocked. The text is selected, so press Ctrl+C.'}});
+
+const names=['Pixel','Ray','Closest hit','Color'];let step=3;
+$('steps').innerHTML=names.map((n,i)=>`<button id="s-${i}" aria-pressed="false">${n}</button>`).join('');
+names.forEach((n,i)=>$('s-'+i).addEventListener('click',()=>{step=i;draw()}));
+for(const id of['px','lx']){if(S[id]!=null)$(id).value=S[id];$(id).addEventListener('input',()=>{S[id]=$(id).value;save();draw()})}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],len=a=>Math.hypot(a[0],a[1]),nrm=a=>{const l=len(a);return[a[0]/l,a[1]/l]},at=(o,d,t)=>[o[0]+d[0]*t,o[1]+d[1]*t];
+function draw(){
+ const v=$('view'),W=v.clientWidth,H=v.clientHeight;if(!W)return;
+ const eye=[.06*W,.5*H],X=.3*W,N=12,ph=.4*H/N,top=.3*H,F=.86*H,L=[$('lx').value/100*W,.08*H];
+ const balls=[{c:[.72*W,.52*H],r:.24*H,k:[255,208,40],n:'yellow sphere'},{c:[.46*W,.72*H],r:.1*H,k:[224,58,30],n:'red sphere'}];
+ const hits=(o,d)=>{const h=[];for(const b of balls){const m=sub(o,b.c),B=dot(m,d),D=B*B-dot(m,m)+b.r*b.r;if(D>0){const t=-B-Math.sqrt(D);if(t>.01)h.push({t,b})}}if(d[1]>0){const t=(F-o[1])/d[1],x=o[0]+d[0]*t;if(t>.01&&x<=W)h.push({t,floor:1})}return h.sort((a,b)=>a.t-b.t)};
+ const cast=i=>{const d=nrm(sub([X,top+(i+.5)*ph],eye)),h=hits(eye,d);if(!h.length)return{d,h,col:[196,228,250]};
+  const p=at(eye,d,h[0].t),n=h[0].floor?[0,-1]:nrm(sub(p,h[0].b.c)),to=sub(L,p),l=nrm(to),s=hits(at(p,n,.5),l).filter(x=>x.b&&x.t<len(to)),facing=dot(n,l)>0,sh=facing&&s.length>0,k=.18+(facing&&!sh?.82*dot(n,l):0),base=h[0].floor?[235,240,245]:h[0].b.k;
+  return{d,h,p,n,l,sh,facing,block:sh?at(at(p,n,.5),l,s[0].t):null,col:base.map(c=>Math.round(c*k))}};
+ const rgb=c=>`rgb(${c})`,i=+$('px').value,c=cast(i),ln=(a,b,s,w,x='')=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${s}" stroke-width="${w}" ${x}/>`,ci=(p,r,f,x='')=>`<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${f}" ${x}/>`;
+ const tw=W/16;let g='';
+ for(let j=0;j<16;j++)g+=`<rect x="${j*tw}" y="${F}" width="${tw+.5}" height="${H-F}" fill="var(${j%2?'--tile':'--tile2'})"/>`;
+ g+=balls.map(b=>ci(b.c,b.r,rgb(b.k))).join('');
+ g+=ci(L,11,'#fff','stroke="var(--ink)" stroke-width="2"')+`<text x="${L[0]+(L[0]>W-70?-18:18)}" y="${L[1]+5}" text-anchor="${L[0]>W-70?'end':'start'}">Light</text>`;
+ for(let j=0;j<N;j++)g+=`<rect data-i="${j}" x="${X-7}" y="${top+j*ph}" width="14" height="${ph}" fill="${step==3?rgb(cast(j).col):'var(--bg)'}" stroke="var(--ink)"/>`;
+ g+=`<text x="${X}" y="${top-10}" text-anchor="middle">Pixels</text>`;
+ const end=c.h.length&&step>1?c.p:c.h.length?at(eye,c.d,c.h[c.h.length-1].t):at(eye,c.d,(W-eye[0])/c.d[0]);
+ if(step>0)g+=ln(eye,end,'var(--ink)',3);
+ if(step>1)c.h.forEach((h,j)=>{const p=at(eye,c.d,h.t);if(j)g+=ln(end,p,'var(--ink)',2,'stroke-dasharray="3 6"')+ci(p,6,'none','stroke="var(--ink)" stroke-width="2"')});
+ if(step>2&&c.p){const t=at(c.p,c.n,H*.13);g+=ln(c.p,t,'#0c1a2b',6)+ln(c.p,t,'#fff',3);if(c.facing)g+=ln(c.p,c.block||L,'var(--red)',3,'stroke-dasharray="8 5"');if(c.block)g+=ci(c.block,6,'var(--red)','stroke="#fff" stroke-width="2"')}
+ if(step>1&&c.p)g+=ci(c.p,7,'var(--red)','stroke="#fff" stroke-width="2"');
+ g+=ci(eye,9,'var(--ink)')+`<text x="${eye[0]}" y="${eye[1]+30}" text-anchor="middle">Eye</text>`;
+ g+=`<rect x="${X-10}" y="${top+i*ph-1}" width="20" height="${ph+2}" fill="none" stroke="var(--red)" stroke-width="4"/>`;
+ v.innerHTML=g;
+ names.forEach((n,j)=>$('s-'+j).setAttribute('aria-pressed',j==step));
+ const what=c.h.length?(c.h[0].floor?'floor':c.h[0].b.n):'';
+ $('say').textContent=[`Pixel ${i+1} of ${N} needs a color. Nothing is known about it yet.`,
+ 'A ray leaves the eye and passes through the pixel. It does not know what it will meet.',
+ !what?'The ray misses everything, so this pixel shows the sky.':c.h.length>1?`The ray crosses ${c.h.length} surfaces. The ${what} is closest, so the hollow points are ignored.`:`The ray meets one surface: the ${what}.`,
+ !what?'With no hit there is nothing to light, so the pixel takes the sky color.':!c.facing?`This part of the ${what} faces away from the light, so it stays dark.`:c.sh?`Something blocks the dashed line to the light, so the ${what} is in shadow here.`:`The white line points straight out of the ${what}. The closer the dashed line to the light is to it, the brighter the pixel.`][step];
+}
+$('view').addEventListener('click',e=>{const i=e.target.dataset.i;if(i!=null){$('px').value=i;S.px=i;save();draw()}});
+const ro=new ResizeObserver(draw);ro.observe($('view'));draw();
+}
+</script></body></html>
